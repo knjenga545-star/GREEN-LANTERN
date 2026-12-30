@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+/* Overpass sits high in its line box; the overrides centre capitals in buttons and rows. */
+@font-face {
+  font-family: "Overpass Variable";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("@fontsource-variable/overpass/files/overpass-latin-wght-normal.woff2") format("woff2-variations");
+  ascent-override: 98%;
+  descent-override: 29%;
+  line-gap-override: 0%;
+}
+
+@theme {
+  --font-sans: "Overpass Variable", "Overpass", "Highway Gothic", "Interstate", "Arial Narrow", Arial, sans-serif;
+  --color-haze: #c9d5d8;
+  --color-mist: #e8eeee;
+  --color-ink: #11202a;
+  --color-petrol: #17343d;
+}
+
+/* inline: resolved where it is used, so it follows the chosen ring light */
+@theme inline {
+  --color-ring: var(--ring, #ff5468);
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background: #c9d5d8;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    font-family: var(--font-sans);
+    font-size: 1.0625rem;
+    line-height: 1.5;
+    overflow-x: clip;
+  }
+  :focus-visible {
+    outline: 3px solid currentColor;
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: #11202a;
+    color: #e8eeee;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  * {
+    transition: none !important;
+  }
+}
