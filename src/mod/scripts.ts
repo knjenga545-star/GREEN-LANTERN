@@ -1,108 +1,12 @@
 /** The gameplay scripts, assembled to CLEO .cs files. */
-import { RING_LIGHTS, type Config, type Use } from "./config";
-import { F, I, Script, type Arg, type Cond, type Var } from "./scm";
-import { BEACON, GUARDS, height, LANDING, tileOffset, WORLDS } from "./worlds";
+import { keyName, RING_LIGHTS, type Config, type Use } from "./config";
+import { F, Script, type Cond, type Var } from "./scm";
+import { GUARDS, height, LANDING, tileOffset, WORLDS } from "./worlds";
+import { HOME, HOME_BED, HOME_LANDING, POST_BED, postAt, STANDS } from "./homes";
 import { MAX_BLUEPRINTS, modelId } from "./ids";
-
-/**
- * State shared between the scripts lives in CLEO shared variables 600-821.
- * Shared variables take a runtime index, so they double as arrays.
- */
-const S = {
-  RING: 600, ENERGY: 601, WORLD: 602, LOCK: 603, TAKE: 604, BEACON: 605, WAVE: 606, LEFT: 607, BEARERS: 608, FLY: 609,
-  ATTACK: 610, FREED: 611 /* +1..3 */, ALARM: 615, DOME: 616, DOMEOBJ: 617, ASK_CAGE: 618, ASK_SENTRY: 619, ASK_CLEAR: 620, HELD: 621 /* 621-625, forge keys */,
-  ALIEN: 630, SHELL: 640, BLIP: 650, ALLY: 670, HALO: 680, TARGET: 690, POOL: 700, PLACE: 730, GUARD: 750,
-};
-const POOL_SIZE = 24;
-const PLACE_SIZE = 11; // nine tiles, sky, beacon
-const BODY = 7; // invisible ped that carries each alien; recruits must be >= 9, so it is never offered a ring
-const ALIENS = 31; // ped type MISSION8
-const FRIENDS = 24; // ped type MISSION1
-
-const get = (s: Script, i: number, v: Var) => s.c.GET_CLEO_SHARED_VAR(i, v);
-const put = (s: Script, i: number, v: Arg) => s.c.SET_CLEO_SHARED_VAR(i, v);
-/** array[i] access; `k` is a scratch integer that ends up holding the slot number. */
-const getAt = (s: Script, base: number, i: Var, k: Var, v: Var) => {
-  s.set(k, i);
-  s.add(k, base);
-  s.c.GET_CLEO_SHARED_VAR(k, v);
-};
-const putAt = (s: Script, base: number, i: Var, k: Var, v: Arg) => {
-  s.set(k, i);
-  s.add(k, base);
-  s.c.SET_CLEO_SHARED_VAR(k, v);
-};
-
-const whenNotPlaying = (s: Script, body: () => void) => s.if(s.not(s.q.IS_PLAYER_PLAYING(0)), body);
-
-/** Camera position and unit view direction. */
-function look(s: Script, cx: Var, cy: Var, cz: Var, dx: Var, dy: Var, dz: Var) {
-  s.c.GET_ACTIVE_CAMERA_COORDINATES(cx, cy, cz);
-  s.c.GET_ACTIVE_CAMERA_POINT_AT(dx, dy, dz);
-  s.sub(dx, cx);
-  s.sub(dy, cy);
-  s.sub(dz, cz);
-  s.tmp("ff", (l, t) => {
-    s.set(l, 0.0001);
-    for (const v of [dx, dy, dz]) {
-      s.set(t, v);
-      s.mul(t, v);
-      s.add(l, t);
-    }
-    s.c.SQRT(l, l);
-    for (const v of [dx, dy, dz]) s.div(v, l);
-  });
-}
-/** out += a * b */
-const addMul = (s: Script, out: Var, a: Var, b: Arg) =>
-  s.tmp("f", (t) => {
-    s.set(t, a);
-    s.mul(t, b);
-    s.add(out, t);
-  });
-
-/** Dots of light between two points. Each corona needs its own call site, so the loop is unrolled. */
-function streak(s: Script, a: [Var, Var, Var], b: [Var, Var, Var], n: number, size: number, rgb: number[]) {
-  s.tmp("fff", (x, y, z) => {
-    const p = [x, y, z];
-    for (let i = 1; i <= n; i++) {
-      p.forEach((v, k) => {
-        s.set(v, b[k]);
-        s.sub(v, a[k]);
-        s.mul(v, i / n);
-        s.add(v, a[k]);
-      });
-      s.c.DRAW_CORONA(x, y, z, size, 0, 0, rgb[0], rgb[1], rgb[2]);
-    }
-  });
-}
-
-function label(s: Script, x: Arg, y: number, key: string, num?: Var, scale = 0.32, rgb = [255, 255, 255]) {
-  s.c.SET_TEXT_SCALE(scale, scale * 4);
-  s.c.SET_TEXT_COLOUR(rgb[0], rgb[1], rgb[2], 230);
-  s.c.SET_TEXT_FONT(1);
-  s.c.SET_TEXT_CENTRE(true);
-  s.c.SET_TEXT_DROPSHADOW(1, 0, 0, 0, 200);
-  if (num) s.c.DISPLAY_TEXT_WITH_NUMBER(x, y, key, num);
-  else s.c.DISPLAY_TEXT(x, y, key);
-}
-function bar(s: Script, value: Var, max: number, y: number, rgb: number[]) {
-  const W = 160;
-  s.c.DRAW_RECT(320, y, W + 4, 9, 10, 14, 22, 170);
-  s.tmp("ff", (w, x) => {
-    s.set(w, value);
-    s.mul(w, W / max);
-    s.if(s.gt(w, W), () => s.set(w, W));
-    s.if(s.gt(w, 1), () => {
-      s.set(x, w);
-      s.mul(x, 0.5);
-      s.add(x, 320 - W / 2);
-      s.c.DRAW_RECT(x, y, w, 5, rgb[0], rgb[1], rgb[2], 235);
-    });
-  });
-}
-
-const beaconAt = (w: (typeof WORLDS)[number]) => [w.at[0] + BEACON[0], w.at[1] + BEACON[1], w.at[2] + height(w, ...BEACON)] as const;
+import { addMul, ALIENS, bar, beaconAt, BODY, burst, FRIENDS, get, getAt, INI, label, loadModel, look, PLACE_SIZE, POOL_SIZE, put, putAt, S, streak, whenNotPlaying } from "./script-lib";
+import { stones, suit } from "./scripts-suit";
+import { STONES } from "./suit";
 
 // =========================================================== ring + flight
 function core(cfg: Config) {
@@ -386,16 +290,12 @@ export function items(cfg: Config): Item[] {
 const USES = ["stand", "throw", "drop", "dome", "cage", "sentry"] as const;
 const clean = (t: string) => t.replace(/[^A-Za-z0-9 .,!?'()-]/g, "").trim().slice(0, 24) || "Construct";
 
-function loadModel(s: Script, id: Arg, ok: () => void, fail?: () => void) {
-  s.c.REQUEST_MODEL(id);
-  s.c.LOAD_ALL_MODELS_NOW();
-  s.if(s.q.HAS_MODEL_LOADED(id), ok, fail);
-}
 
 function forge(cfg: Config) {
   const s = new Script("RWFORGE");
   const { c, q } = s;
   const list = items(cfg);
+  put(s, S.WIPE, 0);
   const light = RING_LIGHTS.find((r) => r.id === cfg.ring) ?? RING_LIGHTS[0];
   const ints = ["ped", "on", "sel", "edge", "slot", "num", "lastDigit", "shot", "life"].map((n) => s.int(n));
   const [ped, on, sel, edge, slot, num, lastDigit, shot, life] = ints;
@@ -474,6 +374,22 @@ function forge(cfg: Config) {
     });
     c.GET_PLAYER_CHAR(0, ped);
     get(s, S.RING, on);
+
+    // ---- dissolving everything, by key or before a save
+    s.tmp("iii", (i, k, h) => {
+      get(s, S.WIPE, i);
+      s.if(s.ne(i, 0), () => {
+        put(s, S.WIPE, 0);
+        s.range(i, 0, POOL_SIZE, () => {
+          getAt(s, S.POOL, i, k, h);
+          s.if(s.ne(h, 0), () => {
+            s.if(q.DOES_OBJECT_EXIST(h), () => c.DELETE_OBJECT(h));
+            c.SET_CLEO_SHARED_VAR(k, 0);
+          });
+        });
+        put(s, S.ASK_CLEAR, 1);
+      });
+    });
 
     // ---- something in flight
     s.if(
@@ -629,18 +545,7 @@ function forge(cfg: Config) {
       s.set(lastDigit, cfg.keys.any >= 48 && cfg.keys.any <= 57 ? cfg.keys.any - 48 : -1);
       put(s, S.LOCK, 1);
     });
-    s.onPressAt(cfg.keys.clear, kClear, edge, () => {
-      s.tmp("iii", (i, k, h) =>
-        s.range(i, 0, POOL_SIZE, () => {
-          getAt(s, S.POOL, i, k, h);
-          s.if(s.ne(h, 0), () => {
-            s.if(q.DOES_OBJECT_EXIST(h), () => c.DELETE_OBJECT(h));
-            c.SET_CLEO_SHARED_VAR(k, 0);
-          });
-        }),
-      );
-      put(s, S.ASK_CLEAR, 1);
-    });
+    s.onPressAt(cfg.keys.clear, kClear, edge, () => put(s, S.WIPE, 1));
 
     // ---- forging
     s.onPressAt(cfg.keys.forge, kForge, edge, () => {
@@ -921,6 +826,13 @@ function bearers(cfg: Config) {
   const max = Math.max(1, Math.min(6, cfg.bearers));
   const light = RING_LIGHTS.find((r) => r.id === cfg.ring) ?? RING_LIGHTS[0];
   const halo = modelId(cfg.baseId, "rw_halo");
+  // ring at the waist, chest plate and both shoulders: [model, bone, offset along the bone]
+  const KIT: [number, number, number][] = [
+    [halo, 2, 0.02],
+    [modelId(cfg.baseId, "rw_s_chest"), 3, 0],
+    [modelId(cfg.baseId, "rw_s_uarm"), 22, 0],
+    [modelId(cfg.baseId, "rw_s_uarm"), 32, 0],
+  ];
   const [ped, on, kGive, kDismiss, best, count, group, i, k, h] = ["ped", "on", "kGive", "kDismiss", "best", "count", "group", "i", "k", "h"].map((n) => s.int(n));
   const [px, py, pz] = ["px", "py", "pz"].map((n) => s.float(n));
   for (const v of [kGive, kDismiss, best, count]) s.set(v, 0);
@@ -932,12 +844,24 @@ function bearers(cfg: Config) {
         s.if(q.DOES_CHAR_EXIST(h), () => {
           c.REMOVE_CHAR_FROM_GROUP(h);
           c.SET_CHAR_PROOFS(h, 0, 0, 0, 0, 0);
+          // CLEO+ frees attached models along with their owner, so these handles are
+          // only touched while the person is known to exist, and never deleted here.
+          KIT.forEach((_, n) => {
+            s.set(k, i);
+            s.mul(k, KIT.length);
+            s.add(k, S.HELPER + n);
+            c.GET_CLEO_SHARED_VAR(k, o);
+            s.if(s.ne(o, 0), () => c.SET_RENDER_OBJECT_VISIBLE(o, 0));
+          });
         });
       s.if(q.DOES_CHAR_EXIST(h), () => c.MARK_CHAR_AS_NO_LONGER_NEEDED(h));
+      KIT.forEach((_, n) => {
+        s.set(k, i);
+        s.mul(k, KIT.length);
+        s.add(k, S.HELPER + n);
+        c.SET_CLEO_SHARED_VAR(k, 0);
+      });
       putAt(s, S.ALLY, i, k, 0);
-      getAt(s, S.HALO, i, k, o);
-      s.if(s.ne(o, 0), () => s.if(q.DOES_OBJECT_EXIST(o), () => c.DELETE_OBJECT(o)));
-      c.SET_CLEO_SHARED_VAR(k, 0);
       putAt(s, S.TARGET, i, k, 0);
     });
 
@@ -973,19 +897,8 @@ function bearers(cfg: Config) {
               },
               () => {
                 s.add(count, 1);
-                s.tmp("iffff", (o, x, y, z, a) => {
+                s.tmp("ffff", (x, y, z, a) => {
                   c.GET_CHAR_COORDINATES(h, x, y, z);
-                  getAt(s, S.HALO, i, k, o);
-                  c.GET_GAME_TIMER(k);
-                  s.toFloat(a, k);
-                  s.mul(a, 0.12);
-                  s.if(s.ne(o, 0), () =>
-                    s.if(q.DOES_OBJECT_EXIST(o), () => {
-                      s.add(z, 0.05);
-                      c.SET_OBJECT_COORDINATES(o, x, y, z);
-                      c.SET_OBJECT_HEADING(o, a);
-                    }),
-                  );
                   // keep up: bearers left behind are brought along once you land
                   c.GET_DISTANCE_BETWEEN_COORDS_3D(px, py, pz, x, y, z, a);
                   s.if(s.gt(a, 60), () => {
@@ -1152,9 +1065,9 @@ function bearers(cfg: Config) {
         c.GET_CHAR_COORDINATES(best, x, y, z);
         c.GET_CHAR_HEADING(best, a);
         s.sub(z, 1);
-        c.REQUEST_MODEL(halo);
+        KIT.forEach((x) => c.REQUEST_MODEL(x[0]));
         loadModel(s, model, () =>
-          s.if(q.HAS_MODEL_LOADED(halo), () => {
+          s.if(KIT.slice(0, 3).map((x) => q.HAS_MODEL_LOADED(x[0])), () => {
             c.DELETE_CHAR(best);
             c.CREATE_CHAR(FRIENDS, model, x, y, z, h);
             c.SET_CHAR_HEADING(h, a);
@@ -1166,21 +1079,26 @@ function bearers(cfg: Config) {
             c.SET_GROUP_SEPARATION_RANGE(group, 100);
             c.SET_GROUP_MEMBER(group, h);
             c.SET_CHAR_NEVER_LEAVES_GROUP(h, 1);
-            c.CREATE_OBJECT_NO_OFFSET(halo, x, y, z, best);
-            c.SET_OBJECT_COLLISION(best, 0);
             s.set(kDismiss, 0);
             s.range(i, 0, max, (stop) =>
               s.tmp("i", (old) => {
                 getAt(s, S.ALLY, i, k, old);
                 s.if(s.eq(old, 0), () => {
                   c.SET_CLEO_SHARED_VAR(k, h);
-                  putAt(s, S.HALO, i, k, best);
+                  KIT.forEach(([m, bone, at], n) => {
+                    c.CREATE_RENDER_OBJECT_TO_CHAR_BONE(h, m, bone, at, 0, 0, 0, m === halo ? 90 : 0, 0, best);
+                    s.set(k, i);
+                    s.mul(k, KIT.length);
+                    s.add(k, S.HELPER + n);
+                    c.SET_CLEO_SHARED_VAR(k, best);
+                  });
                   stop();
                 });
               }),
             );
             s.set(best, 0);
             c.MARK_MODEL_AS_NO_LONGER_NEEDED(model);
+            KIT.forEach((x) => c.MARK_MODEL_AS_NO_LONGER_NEEDED(x[0]));
             c.PRINT_FORMATTED_NOW("~w~The ring has a new bearer.", 2500);
           }),
         );
@@ -1191,8 +1109,6 @@ function bearers(cfg: Config) {
 }
 
 // ============================================================== invasions
-const INI = "cleo\\ringwright.ini";
-
 function tide(cfg: Config) {
   const s = new Script("RWTIDE");
   const { c, q } = s;
@@ -1235,11 +1151,6 @@ function tide(cfg: Config) {
         c.SET_CLEO_SHARED_VAR(k, 0);
       });
     });
-  const burst = (x: Var, y: Var, z: Var) =>
-    s.tmp("i", (fx) => {
-      c.CREATE_FX_SYSTEM("explosion_small", x, y, z, 1, fx);
-      c.PLAY_AND_KILL_FX_SYSTEM(fx);
-    });
   const clearAll = (show: boolean) => {
     s.range(i, 0, 8, () =>
       s.tmp("ii", (k, h) => {
@@ -1249,7 +1160,7 @@ function tide(cfg: Config) {
             if (show)
               s.tmp("fff", (x, y, z) => {
                 c.GET_CHAR_COORDINATES(h, x, y, z);
-                burst(x, y, z);
+                burst(s, x, y, z);
               });
             c.DELETE_CHAR(h);
           });
@@ -1299,7 +1210,7 @@ function tide(cfg: Config) {
                 s.if(
                   q.IS_CHAR_DEAD(h),
                   () => {
-                    burst(x, y, z);
+                    burst(s, x, y, z);
                     c.DELETE_CHAR(h);
                     vacate();
                     c.ADD_SCORE(0, 100);
@@ -1497,6 +1408,9 @@ function tide(cfg: Config) {
       s.if(s.ge(turn, 8), () => s.set(turn, 0));
       s.tmp("iiii", (k, h, victim, r) => {
         getAt(s, S.ALIEN, turn, k, h);
+        // Hoarfrost: nobody moves
+        get(s, S.STUN, k);
+        s.if(s.ne(k, 0), () => s.set(h, 0));
         s.if(s.ne(h, 0), () =>
           s.if(q.DOES_CHAR_EXIST(h), () => {
             s.set(victim, ped);
@@ -1511,7 +1425,15 @@ function tide(cfg: Config) {
                 });
               }),
             );
-            c.TASK_KILL_CHAR_ON_FOOT(h, victim);
+            // Mistveil: they can't find you
+            get(s, S.HIDDEN, k);
+            s.if([s.ne(k, 0), s.eq(victim, ped)], () => s.set(victim, 0));
+            // Mirage: a copy is always more tempting
+            c.GENERATE_RANDOM_INT_IN_RANGE(0, 3, r);
+            s.add(r, S.LURE);
+            c.GET_CLEO_SHARED_VAR(r, k);
+            s.if(s.ne(k, 0), () => s.if(q.DOES_CHAR_EXIST(k), () => s.set(victim, k)));
+            s.if(s.eq(victim, 0), () => c.TASK_WANDER_STANDARD(h), () => c.TASK_KILL_CHAR_ON_FOOT(h, victim));
           }),
         );
       });
@@ -1616,7 +1538,7 @@ function tide(cfg: Config) {
             c.CHANGE_BLIP_COLOUR(o, 0);
             putAt(s, S.BLIP, slot, k, o);
           });
-          burst(x, y, z);
+          burst(s, x, y, z);
           s.if(s.eq(state, ATTACK), () => s.sub(left, 1));
           c.MARK_MODEL_AS_NO_LONGER_NEEDED(BODY);
           c.MARK_MODEL_AS_NO_LONGER_NEEDED(weaponModel);
@@ -1628,19 +1550,33 @@ function tide(cfg: Config) {
   return s;
 }
 
-// ================================================================= travel
+// =================================================== travel, homes and beds
 function voyage(cfg: Config) {
   const s = new Script("RWVOYA");
   const { c, q } = s;
   const id = (n: string) => modelId(cfg.baseId, n);
-  const ints = ["ped", "world", "menu", "kTravel", "goal", "hour", "minute", "i", "k", "h"].map((n) => s.int(n));
-  const [ped, world, menu, kTravel, goal, hour, minute, i, k, h] = ints;
+  const ints = ["ped", "world", "menu", "kTravel", "kUse", "goal", "rest", "back", "hour", "minute", "i", "k", "h"].map((n) => s.int(n));
+  const [ped, world, menu, kTravel, kUse, goal, rest, back, hour, minute, i, k, h] = ints;
   const [hx, hy, hz, px, py, pz] = ["hx", "hy", "hz", "px", "py", "pz"].map((n) => s.float(n));
+  const [SKY, TOWER, HOUSE] = [9, 10, 11]; // slots after the nine tiles
   for (const v of ints) s.set(v, 0);
   put(s, S.WORLD, 0);
   put(s, S.LOCK, 0);
-  c.ADD_TEXT_LABEL("RWT0", "0  Home");
-  for (const w of WORLDS) c.ADD_TEXT_LABEL(`RWT${w.id}`, `${w.id}  ${w.name}`);
+  put(s, S.BEACON, 0);
+  put(s, S.FREED + HOME.id, 1); // nobody fights at Highhold
+  c.ADD_TEXT_LABEL("RWT0", "0  San Andreas");
+  for (const w of [...WORLDS, HOME]) c.ADD_TEXT_LABEL(`RWT${w.id}`, `${w.id}  ${w.name}`);
+  c.ADD_TEXT_LABEL("RWBED", `${keyName(cfg.keys.use)}  Rest and save`);
+  STONES.forEach((x) => c.ADD_TEXT_LABEL(`RWP${x.n}`, `${keyName(cfg.keys.use)}  Wear ${x.name}`));
+
+  type Spot = readonly [number, number, number];
+  const landing = (w: (typeof WORLDS)[number]): Spot => [w.at[0] + LANDING[0], w.at[1] + LANDING[1], w.at[2] + height(w, ...LANDING) + 0.5];
+  const homeAt = (p: readonly [number, number], z: number): Spot => [HOME.at[0] + p[0], HOME.at[1] + p[1], HOME.at[2] + z];
+  const arrivals = [...WORLDS.map((w) => ({ id: w.id as number, spot: landing(w) })), { id: HOME.id as number, spot: homeAt(HOME_LANDING, 0.3) }];
+  const beds = [
+    ...WORLDS.map((w) => ({ id: w.id as number, spot: [w.at[0] + POST_BED[0], w.at[1] + POST_BED[1], w.at[2] + postAt(w)[2] + 0.3] as Spot })),
+    { id: HOME.id as number, spot: homeAt(HOME_BED, 0.3) },
+  ];
 
   const unload = () =>
     s.range(i, 0, PLACE_SIZE, () => {
@@ -1650,10 +1586,22 @@ function voyage(cfg: Config) {
         c.SET_CLEO_SHARED_VAR(k, 0);
       });
     });
-  const landing = (w: (typeof WORLDS)[number]) => [w.at[0] + LANDING[0], w.at[1] + LANDING[1], w.at[2] + height(w, ...LANDING) + 0.5] as const;
   const closeMenu = () => {
     s.set(menu, 0);
     put(s, S.LOCK, 0);
+  };
+  const place = (model: number, x: number, y: number, z: number, slot: number) => {
+    c.CREATE_OBJECT_NO_OFFSET(model, x, y, z, h);
+    c.FREEZE_OBJECT_POSITION(h, 1);
+    put(s, S.PLACE + slot, h);
+  };
+  /** Requests models and only runs `ok` when every one of them arrived; otherwise goal becomes -1. */
+  const withModels = (models: number[], ok: () => void) => {
+    models.forEach((m) => c.REQUEST_MODEL(m));
+    c.LOAD_ALL_MODELS_NOW();
+    models.map((m): Cond => q.HAS_MODEL_LOADED(m)).forEach((x) => s.if(s.not(x), () => s.set(goal, -1)));
+    s.if(s.gt(goal, 0), ok);
+    models.forEach((m) => c.MARK_MODEL_AS_NO_LONGER_NEEDED(m));
   };
 
   s.forever((next) => {
@@ -1672,6 +1620,7 @@ function voyage(cfg: Config) {
       next();
     });
     c.GET_PLAYER_CHAR(0, ped);
+    s.set(goal, -1);
 
     s.if(s.gt(world, 0), () => {
       c.GET_CHAR_COORDINATES(ped, px, py, pz);
@@ -1680,20 +1629,19 @@ function voyage(cfg: Config) {
         look(s, cx, cy, cz, dx, dy, dz);
         addMul(s, cx, dx, 4);
         addMul(s, cy, dy, 4);
-        get(s, S.PLACE + 9, h);
+        get(s, S.PLACE + SKY, h);
         s.if(s.ne(h, 0), () => s.if(q.DOES_OBJECT_EXIST(h), () => c.SET_OBJECT_COORDINATES(h, cx, cy, cz)));
       });
       // over the edge, or too far out: back to the landing site
-      for (const w of WORLDS)
-        s.if(s.eq(world, w.id), () => {
-          const [lx, ly, lz] = landing(w);
+      for (const w of [...WORLDS, HOME])
+        s.if(s.eq(world, w.id), () =>
           s.tmp("f", (d) => {
             c.GET_DISTANCE_BETWEEN_COORDS_3D(px, py, pz, w.at[0], w.at[1], w.at[2], d);
-            s.any([s.lt(pz, w.at[2] - 62), s.gt(d, 235)], () => c.SET_CHAR_COORDINATES(ped, lx, ly, lz));
-          });
-        });
+            s.any([s.lt(pz, w.at[2] - (w.id === HOME.id ? 25 : 62)), s.gt(d, w.id === HOME.id ? 140 : 235)], () => c.SET_CHAR_COORDINATES(ped, ...arrivals.find((a) => a.id === w.id)!.spot));
+          }),
+        );
       // a broken beacon collapses
-      get(s, S.PLACE + 10, h);
+      get(s, S.PLACE + TOWER, h);
       s.if(s.ne(h, 0), () => {
         get(s, S.BEACON, k);
         s.if(s.le(k, 0), () => {
@@ -1705,8 +1653,43 @@ function voyage(cfg: Config) {
             });
           c.SHAKE_CAM(120);
           s.if(q.DOES_OBJECT_EXIST(h), () => c.DELETE_OBJECT(h));
-          put(s, S.PLACE + 10, 0);
+          put(s, S.PLACE + TOWER, 0);
         });
+      });
+
+      // ---- beds and stands. h: 0 nothing, 1-10 a stone, 99 a bed
+      s.set(h, 0);
+      s.tmp("f", (d) => {
+        for (const b of beds)
+          s.if(s.eq(world, b.id), () => {
+            c.GET_DISTANCE_BETWEEN_COORDS_3D(px, py, pz, ...b.spot, d);
+            s.if(s.lt(d, 2.4), () => s.set(h, 99));
+          });
+        s.if(s.eq(world, HOME.id), () =>
+          STANDS.forEach((p, n) => {
+            c.GET_DISTANCE_BETWEEN_COORDS_3D(px, py, pz, ...homeAt(p, 1), d);
+            s.if(s.lt(d, 2.1), () => s.set(h, n + 1));
+          }),
+        );
+      });
+      s.if([s.gt(h, 0), s.eq(menu, 0)], () => {
+        c.USE_TEXT_COMMANDS(true);
+        s.if(s.eq(h, 99), () => label(s, 320, 300, "RWBED", undefined, 0.36));
+        s.if(s.eq(world, HOME.id), () => STONES.forEach((x) => s.if(s.eq(h, x.n), () => label(s, 320, 300, `RWP${x.n}`, undefined, 0.36, x.color))));
+        c.USE_TEXT_COMMANDS(false);
+        s.onPress(cfg.keys.use, kUse, () =>
+          s.if(
+            s.eq(h, 99),
+            () => {
+              // Saving out here would load you into empty air, so you sleep here,
+              // save standing in San Andreas, and wake up back in this bed.
+              s.set(back, world);
+              s.set(rest, 1);
+              s.set(goal, 0);
+            },
+            () => put(s, S.STONE, h),
+          ),
+        );
       });
     });
 
@@ -1715,114 +1698,146 @@ function voyage(cfg: Config) {
         s.ne(menu, 0),
         () => closeMenu(),
         () =>
-          s.tmp("ii", (on, lock) => {
+          s.tmp("iii", (on, lock, area) => {
             get(s, S.RING, on);
             get(s, S.LOCK, lock);
             s.if([s.eq(on, 1), s.eq(lock, 0)], () => {
-              s.tmp("i", (area) => {
-                c.GET_AREA_VISIBLE(area);
-                s.any(
-                  [q.IS_CHAR_IN_ANY_CAR(ped), s.not(s.globalIs(409, 0)), s.ne(area, 0)],
-                  () => c.PRINT_FORMATTED_NOW("~w~Travel on foot, outdoors, between missions.", 2500),
-                  () => {
-                    s.set(menu, 1);
-                    put(s, S.LOCK, 1);
-                  },
-                );
-              });
+              c.GET_AREA_VISIBLE(area);
+              s.any(
+                [q.IS_CHAR_IN_ANY_CAR(ped), s.not(s.globalIs(409, 0)), s.ne(area, 0)],
+                () => c.PRINT_FORMATTED_NOW("~w~Travel on foot, outdoors, between missions.", 2500),
+                () => {
+                  s.set(menu, 1);
+                  put(s, S.LOCK, 1);
+                },
+              );
             });
           }),
       ),
     );
-    s.if(s.eq(menu, 0), () => next());
 
     // ---- menu
-    c.USE_TEXT_COMMANDS(true);
-    c.DRAW_RECT(320, 214, 170, 104, 10, 14, 22, 190);
-    [1, 2, 3, 0].forEach((n, row) => label(s, 320, 168 + row * 23, `RWT${n}`, undefined, 0.36));
-    c.USE_TEXT_COMMANDS(false);
-    s.set(goal, -1);
-    for (let n = 0; n < 4; n++) s.any([q.IS_KEY_PRESSED(48 + n), q.IS_KEY_PRESSED(96 + n)], () => s.set(goal, n));
-    s.if(s.lt(goal, 0), () => next());
-    s.set(menu, 0);
-    // These digits are also forge keys, so stay locked until they are let go.
-    for (let n = 0; n < 4; n++) s.while(q.IS_KEY_PRESSED(48 + n), () => c.WAIT(0));
-    s.if(s.eq(goal, world), () => {
-      put(s, S.LOCK, 0);
-      next();
+    s.if(s.ne(menu, 0), () => {
+      c.USE_TEXT_COMMANDS(true);
+      c.DRAW_RECT(320, 226, 180, 128, 10, 14, 22, 190);
+      [1, 2, 3, 4, 0].forEach((n, row) => label(s, 320, 168 + row * 23, `RWT${n}`, undefined, 0.36));
+      c.USE_TEXT_COMMANDS(false);
+      for (let n = 0; n < 5; n++) s.any([q.IS_KEY_PRESSED(48 + n), q.IS_KEY_PRESSED(96 + n)], () => s.set(goal, n));
+      s.if(s.ge(goal, 0), () => {
+        s.set(menu, 0);
+        // These digits are also forge keys, so stay locked until they are let go.
+        for (let n = 0; n < 5; n++) s.while(q.IS_KEY_PRESSED(48 + n), () => c.WAIT(0));
+        s.if(s.eq(goal, world), () => {
+          put(s, S.LOCK, 0);
+          s.set(goal, -1);
+        });
+      });
     });
+    s.if(s.lt(goal, 0), () => next());
 
     // ---- go
+    put(s, S.LOCK, 1);
     c.SET_PLAYER_CONTROL(0, 0);
     c.DO_FADE(500, 0);
     c.WAIT(700);
     s.if(s.not(q.IS_PLAYER_PLAYING(0)), () => {
+      s.set(rest, 0);
       put(s, S.LOCK, 0);
+      c.SET_PLAYER_CONTROL(0, 1);
       c.DO_FADE(500, 1);
       next();
     });
-    c.FREEZE_CHAR_POSITION(ped, 1);
-    s.if(s.eq(world, 0), () => {
-      c.GET_CHAR_COORDINATES(ped, hx, hy, hz);
-      s.sub(hz, 1);
-      c.GET_TIME_OF_DAY(hour, minute);
-    });
-    unload();
-    for (const w of WORLDS)
-      s.if(s.eq(goal, w.id), () => {
-        const models = [...Array.from({ length: 9 }, (_, n) => id(`rw_w${w.id}t${n}`)), id(`rw_sky${w.id}`), id(`rw_bc${w.id}`)];
-        models.forEach((m) => c.REQUEST_MODEL(m));
-        c.LOAD_ALL_MODELS_NOW();
-        // never drop the player into a world that did not load
-        const conds = models.map((m) => q.HAS_MODEL_LOADED(m));
-        const guard = (list: Cond[]) => list.forEach((x) => s.if(s.not(x), () => s.set(goal, -1)));
-        guard(conds);
-        s.if(s.gt(goal, 0), () => {
-          for (let n = 0; n < 9; n++) {
-            const o = tileOffset(n);
-            c.CREATE_OBJECT_NO_OFFSET(models[n], w.at[0] + o[0], w.at[1] + o[1], w.at[2], h);
-            c.FREEZE_OBJECT_POSITION(h, 1);
-            put(s, S.PLACE + n, h);
-          }
-          const [lx, ly, lz] = landing(w);
-          c.CREATE_OBJECT_NO_OFFSET(models[9], lx, ly, lz, h);
-          c.SET_OBJECT_COLLISION(h, 0);
-          put(s, S.PLACE + 9, h);
-          get(s, S.FREED + w.id, k);
-          s.if(
-            s.eq(k, 0),
-            () => {
-              const b = beaconAt(w);
-              c.CREATE_OBJECT_NO_OFFSET(models[10], b[0], b[1], b[2], h);
-              c.FREEZE_OBJECT_POSITION(h, 1);
-              put(s, S.PLACE + 10, h);
-              put(s, S.BEACON, 1000);
-            },
-            () => put(s, S.BEACON, 0),
-          );
-          c.SET_CHAR_COORDINATES(ped, lx, ly, lz);
-          c.SET_CHAR_HEADING(ped, 0);
-          c.FORCE_WEATHER_NOW(0);
-          c.SET_TIME_OF_DAY(w.hour, 0);
+    s.while(s.ge(goal, 0), () => {
+      c.FREEZE_CHAR_POSITION(ped, 1);
+      s.if(s.eq(world, 0), () => {
+        s.if(s.eq(rest, 0), () => {
+          c.GET_CHAR_COORDINATES(ped, hx, hy, hz);
+          s.sub(hz, 1);
         });
-        models.forEach((m) => c.MARK_MODEL_AS_NO_LONGER_NEEDED(m));
+        c.GET_TIME_OF_DAY(hour, minute);
       });
-    s.if(s.lt(goal, 0), () => {
-      c.PRINT_FORMATTED_NOW("~r~That world didn't load. Check the install steps.", 5000);
-      s.set(goal, 0);
-    });
-    s.if([s.eq(goal, 0), s.gt(world, 0)], () => {
+      unload();
       put(s, S.BEACON, 0);
-      c.RELEASE_WEATHER();
-      c.SET_TIME_OF_DAY(hour, minute);
-      c.REQUEST_COLLISION(hx, hy);
-      c.LOAD_SCENE(hx, hy, hz);
-      c.SET_CHAR_COORDINATES(ped, hx, hy, hz);
+      for (const w of WORLDS)
+        s.if(s.eq(goal, w.id), () =>
+          withModels([...Array.from({ length: 9 }, (_, n) => id(`rw_w${w.id}t${n}`)), id(`rw_sky${w.id}`), id(`rw_bc${w.id}`), id(`rw_post${w.id}`)], () => {
+            for (let n = 0; n < 9; n++) {
+              const o = tileOffset(n);
+              place(id(`rw_w${w.id}t${n}`), w.at[0] + o[0], w.at[1] + o[1], w.at[2], n);
+            }
+            place(id(`rw_sky${w.id}`), ...landing(w), SKY);
+            c.SET_OBJECT_COLLISION(h, 0);
+            const p = postAt(w);
+            place(id(`rw_post${w.id}`), w.at[0] + p[0], w.at[1] + p[1], w.at[2] + p[2], HOUSE);
+            get(s, S.FREED + w.id, k);
+            s.if(s.eq(k, 0), () => {
+              place(id(`rw_bc${w.id}`), ...beaconAt(w), TOWER);
+              put(s, S.BEACON, 1000);
+            });
+            c.FORCE_WEATHER_NOW(0);
+            c.SET_TIME_OF_DAY(w.hour, 0);
+          }),
+        );
+      s.if(s.eq(goal, HOME.id), () =>
+        withModels([id("rw_home"), id("rw_sky4")], () => {
+          place(id("rw_home"), ...HOME.at, HOUSE);
+          place(id("rw_sky4"), ...homeAt(HOME_LANDING, 2), SKY);
+          c.SET_OBJECT_COLLISION(h, 0);
+          c.FORCE_WEATHER_NOW(0);
+          c.SET_TIME_OF_DAY(HOME.hour, 0);
+        }),
+      );
+      s.if(s.lt(goal, 0), () => {
+        c.PRINT_FORMATTED_NOW("~r~That place didn't load. Check the install steps.", 5000);
+        s.set(goal, 0);
+        s.set(rest, 0);
+      });
+      for (const a of arrivals)
+        s.if(s.eq(goal, a.id), () => {
+          s.if(s.eq(rest, 2), () => c.SET_CHAR_COORDINATES(ped, ...beds.find((b) => b.id === a.id)!.spot), () => c.SET_CHAR_COORDINATES(ped, ...a.spot));
+          c.SET_CHAR_HEADING(ped, 0);
+        });
+      s.if([s.eq(goal, 0), s.gt(world, 0)], () => {
+        c.RELEASE_WEATHER();
+        c.SET_TIME_OF_DAY(hour, minute);
+        c.REQUEST_COLLISION(hx, hy);
+        c.LOAD_SCENE(hx, hy, hz);
+        c.SET_CHAR_COORDINATES(ped, hx, hy, hz);
+      });
+      s.set(world, goal);
+      put(s, S.WORLD, world);
+      c.WAIT(400);
+      s.if(s.not(q.IS_PLAYER_PLAYING(0)), () => s.set(rest, 0), () => c.FREEZE_CHAR_POSITION(ped, 0));
+      s.set(goal, -1);
+
+      // ---- eight hours' sleep, and a save with nothing of ours left in it
+      s.if(s.eq(rest, 1), () => {
+        put(s, S.STRIP, 1);
+        put(s, S.WIPE, 1);
+        s.set(i, 0);
+        s.while(s.lt(i, 90), (stop) => {
+          c.WAIT(0);
+          s.add(i, 1);
+          get(s, S.WORN, k);
+          s.if([s.eq(k, 0), s.gt(i, 4)], () => stop());
+        });
+        s.add(hour, 8);
+        s.if(s.ge(hour, 24), () => s.sub(hour, 24));
+        c.SET_TIME_OF_DAY(hour, minute);
+        s.tmp("f", (f) => {
+          c.GET_CHAR_MAX_HEALTH(ped, f);
+          s.toInt(k, f);
+          c.SET_CHAR_HEALTH(ped, k);
+        });
+        put(s, S.ENERGY, F(100));
+        c.ACTIVATE_SAVE_MENU();
+        c.WAIT(0);
+        s.while(s.not(q.HAS_SAVE_GAME_FINISHED()), () => c.WAIT(0));
+        put(s, S.STRIP, 0);
+        s.set(rest, 2);
+        s.set(goal, back);
+      }, () => s.set(rest, 0));
     });
-    s.set(world, goal);
-    put(s, S.WORLD, world);
-    c.WAIT(400);
-    s.if(q.IS_PLAYER_PLAYING(0), () => c.FREEZE_CHAR_POSITION(ped, 0));
     c.SET_PLAYER_CONTROL(0, 1);
     put(s, S.LOCK, 0);
     c.DO_FADE(800, 1);
@@ -1838,7 +1853,7 @@ export function buildScripts(cfg: Config): { file: string; script: Script }[] {
     { file: "ringwright_bearers.cs", script: bearers(cfg) },
     { file: "ringwright_invasion.cs", script: tide(cfg) },
     { file: "ringwright_travel.cs", script: voyage(cfg) },
+    { file: "ringwright_suit.cs", script: suit(cfg) },
+    { file: "ringwright_stones.cs", script: stones(cfg) },
   ];
 }
-
-export const SHARED = { ...S, I };

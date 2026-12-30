@@ -23,7 +23,11 @@ export const ACTIONS = {
   clear: { label: "Dissolve everything", note: "" },
   give: { label: "Give a ring (hold)", note: "Hold to light up the person you're looking at, release to choose them." },
   dismiss: { label: "Send bearers home", note: "" },
-  travel: { label: "Travel to a world", note: "Then press 1, 2, 3, or 0 for home." },
+  stone: { label: "Next Weatherstone", note: "Goes through all ten, then none." },
+  power: { label: "Use the Weatherstone", note: "Each one needs a rest between uses." },
+  suit: { label: "Suit on / off", note: "It comes on with the ring. This hides it." },
+  use: { label: "Use a bed or a stand", note: "Beds let you rest and save. Stands hand you a stone." },
+  travel: { label: "Travel", note: "Then press 1, 2 or 3 for a world, 4 for Highhold, 0 for San Andreas." },
   alarm: { label: "Start an invasion now", note: "Skips the wait between attacks." },
 } as const;
 export type Action = keyof typeof ACTIONS;
@@ -38,6 +42,9 @@ export type Config = {
   bearers: number; // up to 6
   endless: boolean; // unlimited charge
   baseId: number;
+  plate: string; // suit armour colour
+  mask: boolean;
+  fit: number; // suit width, 1 = regular
   blueprints: Blueprint[];
 };
 
@@ -82,7 +89,7 @@ export const STARTERS: Blueprint[] = [
 
 export const DEFAULTS: Config = {
   ring: "coral",
-  keys: { ring: 88, fly: 66, beam: 84, prev: 49, next: 50, forge: 51, clear: 52, any: 53, give: 71, dismiss: 74, travel: 77, alarm: 75 },
+  keys: { ring: 88, fly: 66, beam: 84, prev: 49, next: 50, forge: 51, clear: 52, any: 53, give: 71, dismiss: 74, stone: 73, power: 82, suit: 79, use: 85, travel: 77, alarm: 75 },
   minutes: 6,
   waves: 3,
   perWave: 6,
@@ -90,6 +97,9 @@ export const DEFAULTS: Config = {
   bearers: 4,
   endless: false,
   baseId: 19400,
+  plate: "night",
+  mask: true,
+  fit: 1,
   blueprints: STARTERS,
 };
 

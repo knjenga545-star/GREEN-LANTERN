@@ -92,6 +92,8 @@ const smooth = (a: number, b: number, v: number) => {
 /** Fixed places, in world-local metres. */
 export const LANDING: [number, number] = [0, -58];
 export const BEACON: [number, number] = [0, 52];
+/** Where each world's shelter stands. */
+export const POST: [number, number] = [-22, -32];
 /** Where guards appear: a ring around the beacon and the middle ground. */
 export const GUARDS: [number, number][] = [[-16, 44], [16, 44], [-24, 60], [24, 60], [-32, 18], [32, 18], [-12, 8], [12, 8]];
 
@@ -109,7 +111,7 @@ export function height(w: World, x: number, y: number): number {
   }
   if (w.id === 3) h = (1 - Math.abs(noise(x / 30 + y / 70, y / 46, 31) * 2 - 1)) * 7 - 3 + (crack(x, y) < 0.022 ? -1.1 : 0);
   // level ground at the landing site and around the beacon
-  const flat = Math.min(smooth(8, 24, Math.hypot(x - LANDING[0], y - LANDING[1])), smooth(9, 26, Math.hypot(x - BEACON[0], y - BEACON[1])));
+  const flat = Math.min(smooth(8, 24, Math.hypot(x - LANDING[0], y - LANDING[1])), smooth(9, 26, Math.hypot(x - BEACON[0], y - BEACON[1])), smooth(7, 20, Math.hypot(x - POST[0], y - POST[1])));
   // a shallow valley between the two keeps the beacon in sight from the landing site
   const lane = y > LANDING[1] && y < BEACON[1] ? 0.22 + 0.78 * smooth(9, 34, Math.abs(x)) : 1;
   h *= flat * lane;
@@ -140,7 +142,7 @@ const trisOf = (m: Mesh, from: number) => {
 type Prop = { x: number; y: number; z: number; s: number; a: number; k: number };
 function props(w: World): Prop[] {
   const r = rng(w.id * 1013);
-  const keep: [number, number, number][] = [[...LANDING, 13], [...BEACON, 14], ...GUARDS.map((g) => [...g, 5] as [number, number, number])];
+  const keep: [number, number, number][] = [[...LANDING, 13], [...BEACON, 14], [...POST, 11], ...GUARDS.map((g) => [...g, 5] as [number, number, number])];
   const out: Prop[] = [];
   for (let tries = 0; out.length < 84 && tries < 1600; tries++) {
     const [x, y] = [(r() - 0.5) * 204, (r() - 0.5) * 204];
@@ -276,7 +278,7 @@ export function tile(w: World, n: number): Model {
 export const tileOffset = (n: number): V3 => [((n % 3) - 1) * TILE, (Math.floor(n / 3) - 1) * TILE, 0];
 
 /** A dome that is kept centred on the camera, so it needs almost no footprint in the map grid. */
-export function sky(w: World): Model {
+export function sky(w: { id: number; sky: World["sky"] }): Model {
   const m = new Mesh();
   m.material({ color: [255, 255, 255, 255], texture: null });
   const R = SKY_RADIUS;
@@ -319,7 +321,8 @@ export function sky(w: World): Model {
     moon(0.3, 1.85, 52, c(255, 196, 104), c(120, 58, 44));
     moon(0.62, 0.9, 9, c(255, 226, 170), c(196, 120, 80));
   }
-  if (w.id !== 1) {
+  if (w.id === 4) moon(0.62, 1.1, 20, c(255, 250, 236), c(150, 176, 206));
+  if (w.id === 2 || w.id === 3) {
     const r = rng(w.id * 77);
     for (let i = 0; i < 90; i++) {
       const q = at(0.35 + r() * 1.1, r() * Math.PI * 2, R * 0.97);

@@ -3,18 +3,23 @@
  * Generated from the Sanny Builder Library (github.com/sannybuilder/library, sa.json).
  */
 export const OPCODES: Record<string, [number, string[], number]> = {
+  ACTIVATE_SAVE_MENU: [0x03d8, [], 0],
+  ADD_ARMOUR_TO_CHAR: [0x035f, ["Char","int"], 0],
   ADD_BLIP_FOR_CHAR: [0x0187, ["Char","Blip"], 1],
   ADD_EXPLOSION: [0x020c, ["float","float","float","ExplosionType"], 0],
   ADD_SCORE: [0x0109, ["Player","int"], 0],
   ADD_TEXT_LABEL: [0x0adf, ["gxt_key","string"], 0], // CLEO
+  BUILD_PLAYER_MODEL: [0x070d, ["Player"], 0],
   CHANGE_BLIP_COLOUR: [0x0165, ["Blip","BlipColor"], 0],
   CLEAR_CHAR_TASKS_IMMEDIATELY: [0x0792, ["Char"], 0],
+  CLEAR_WANTED_LEVEL: [0x0110, ["Player"], 0],
   COS: [0x02f7, ["float","float"], 1],
   CREATE_CAR: [0x00a5, ["model_vehicle","float","float","float","Car"], 1],
   CREATE_CHAR: [0x009a, ["PedType","model_char","float","float","float","Char"], 1],
   CREATE_FX_SYSTEM: [0x064b, ["string","float","float","float","bool","Particle"], 1],
   CREATE_OBJECT: [0x0107, ["model_object","float","float","float","Object"], 1],
   CREATE_OBJECT_NO_OFFSET: [0x029b, ["model_object","float","float","float","Object"], 1],
+  CREATE_RENDER_OBJECT_TO_CHAR_BONE: [0x0e2e, ["Char","model_object","PedBone","float","float","float","float","float","float","RenderObject"], 1], // CLEO+
   DAMAGE_CHAR: [0x0851, ["Char","int","bool"], 0],
   DELETE_CHAR: [0x009b, ["Char"], 0],
   DELETE_OBJECT: [0x0108, ["Object"], 0],
@@ -36,10 +41,13 @@ export const OPCODES: Record<string, [number, string[], number]> = {
   GET_AREA_VISIBLE: [0x077e, ["int"], 1],
   GET_CHAR_COORDINATES: [0x00a0, ["Char","float","float","float"], 3],
   GET_CHAR_HEADING: [0x0172, ["Char","float"], 1],
+  GET_CHAR_HEALTH: [0x0226, ["Char","int"], 1],
+  GET_CHAR_MAX_HEALTH: [0x0d39, ["Char","float"], 1], // CLEO+
   GET_CHAR_MODEL: [0x0665, ["Char","int"], 1],
   GET_CHAR_VELOCITY: [0x083d, ["Char","float","float","float"], 3],
   GET_CLEO_SHARED_VAR: [0x0ab4, ["int","any"], 1], // CLEO
   GET_CLOSEST_CHAR_NODE: [0x02c0, ["float","float","float","float","float","float"], 3],
+  GET_CLOTHES_ITEM: [0x08f7, ["Player","BodyPart","int","int"], 2],
   GET_DISTANCE_BETWEEN_COORDS_3D: [0x050a, ["float","float","float","float","float","float","float"], 1],
   GET_GAME_TIMER: [0x01bd, ["int"], 1],
   GET_GROUND_Z_FOR_3D_COORD: [0x02ce, ["float","float","float","float"], 1],
@@ -49,9 +57,12 @@ export const OPCODES: Record<string, [number, string[], number]> = {
   GET_POSITION_OF_ANALOGUE_STICKS: [0x0494, ["PadId","int","int","int","int"], 4],
   GET_RANDOM_CHAR_IN_SPHERE_NO_SAVE_RECURSIVE: [0x0ae1, ["float","float","float","float","bool","CharSearchFilter","Char"], 1], // CLEO
   GET_TIME_OF_DAY: [0x00bf, ["int","int"], 2],
+  GIVE_PLAYER_CLOTHES: [0x0784, ["Player","int","int","BodyPart"], 0],
+  GIVE_PLAYER_CLOTHES_OUTSIDE_SHOP: [0x087b, ["Player","string","string","BodyPart"], 0],
   GIVE_WEAPON_TO_CHAR: [0x01b2, ["Char","WeaponType","int"], 0],
   HAS_ANIMATION_LOADED: [0x04ee, ["string"], 0],
   HAS_MODEL_LOADED: [0x0248, ["model_any"], 0],
+  HAS_SAVE_GAME_FINISHED: [0x03d9, [], 0],
   IS_BUTTON_PRESSED: [0x00e1, ["PadId","Button"], 0],
   IS_CHAR_DEAD: [0x0118, ["any"], 0],
   IS_CHAR_IN_ANY_CAR: [0x00df, ["Char"], 0],
@@ -92,6 +103,7 @@ export const OPCODES: Record<string, [number, string[], number]> = {
   SET_CHAR_VISIBLE: [0x0337, ["Char","bool"], 0],
   SET_CLEO_SHARED_VAR: [0x0ab3, ["int","any"], 0], // CLEO
   SET_CURRENT_CHAR_WEAPON: [0x01b9, ["Char","WeaponType"], 0],
+  SET_EVERYONE_IGNORE_PLAYER: [0x03bf, ["Player","bool"], 0],
   SET_GROUP_MEMBER: [0x0631, ["Group","Char"], 0],
   SET_GROUP_SEPARATION_RANGE: [0x06f0, ["Group","float"], 0],
   SET_OBJECT_COLLISION: [0x0382, ["Object","bool"], 0],
@@ -99,17 +111,22 @@ export const OPCODES: Record<string, [number, string[], number]> = {
   SET_OBJECT_HEADING: [0x0177, ["Object","float"], 0],
   SET_OBJECT_ROTATION: [0x0453, ["Object","float","float","float"], 0],
   SET_PLAYER_CONTROL: [0x01b4, ["Player","bool"], 0],
+  SET_POLICE_IGNORE_PLAYER: [0x01f7, ["Player","bool"], 0],
+  SET_RENDER_OBJECT_VISIBLE: [0x0e31, ["RenderObject","bool"], 0], // CLEO+
   SET_TEXT_CENTRE: [0x0342, ["bool"], 0],
   SET_TEXT_COLOUR: [0x0340, ["int","int","int","int"], 0],
   SET_TEXT_DROPSHADOW: [0x060d, ["int","int","int","int","int"], 0],
   SET_TEXT_FONT: [0x0349, ["Font"], 0],
   SET_TEXT_SCALE: [0x033f, ["float","float"], 0],
   SET_TIME_OF_DAY: [0x00c0, ["int","int"], 0],
+  SET_TIME_SCALE: [0x015d, ["float"], 0],
   SHAKE_CAM: [0x0003, ["int"], 0],
   SIN: [0x02f6, ["float","float"], 1],
   SQRT: [0x01fb, ["float","float"], 1],
   TASK_KILL_CHAR_ON_FOOT: [0x05e2, ["Char","Char"], 0],
   TASK_PLAY_ANIM_NON_INTERRUPTABLE: [0x0812, ["Char","string","string","float","bool","bool","bool","bool","int"], 0],
+  TASK_STAND_STILL: [0x05ba, ["Char","int"], 0],
+  TASK_WANDER_STANDARD: [0x05de, ["Char"], 0],
   USE_TEXT_COMMANDS: [0x03f0, ["bool"], 0],
   WAIT: [0x0001, ["int"], 0],
   WRITE_INT_TO_INI_FILE: [0x0af1, ["int","string","string","string"], 0], // ini

@@ -5,6 +5,8 @@ import { MAX_BLUEPRINTS, modelId, MODEL_NAMES } from "./ids";
 import { writeCol, writeDff, writeTxd } from "./rw";
 import { buildScripts, items } from "./scripts";
 import { beacon, blueprintModel, carapid, constructs, drift, splinter, textures, type Model } from "./shapes";
+import { highhold, HOME, shelter } from "./homes";
+import { echo, ice, PLATES, stoneModels, STONES, suitModels } from "./suit";
 import { sky, tile, WORLDS } from "./worlds";
 
 export type Files = Map<string, Uint8Array>;
@@ -18,10 +20,11 @@ let worldCache: Record<string, Model> | null = null;
 /** World geometry never depends on settings, so it is generated once. */
 function worldModels() {
   if (worldCache) return worldCache;
-  const out: Record<string, Model> = { rw_al1: drift(), rw_al2: splinter(), rw_al3: carapid() };
+  const out: Record<string, Model> = { rw_al1: drift(), rw_al2: splinter(), rw_al3: carapid(), rw_home: highhold(), rw_sky4: sky(HOME), rw_ice: ice(), ...stoneModels() };
   for (const w of WORLDS) {
     out[`rw_bc${w.id}`] = beacon(w.accent, w.rock);
     out[`rw_sky${w.id}`] = sky(w);
+    out[`rw_post${w.id}`] = shelter(w);
     for (let t = 0; t < 9; t++) out[`rw_w${w.id}t${t}`] = tile(w, t);
   }
   return (worldCache = out);
@@ -29,7 +32,7 @@ function worldModels() {
 
 export function buildModels(cfg: Config): Record<string, Model> {
   const ring = RING_LIGHTS.find((r) => r.id === cfg.ring) ?? RING_LIGHTS[0];
-  const out: Record<string, Model> = { ...constructs(ring), ...worldModels() };
+  const out: Record<string, Model> = { ...constructs(ring), ...suitModels(ring, PLATES.find((p) => p.id === cfg.plate) ?? PLATES[0], cfg.mask, cfg.fit), rw_echo: echo(ring), ...worldModels() };
   cfg.blueprints.slice(0, MAX_BLUEPRINTS).forEach((b, i) => (out[`rw_bp${i}`] = blueprintModel(b, ring)));
   return out;
 }
@@ -112,6 +115,19 @@ ${keys.join("\n")}
 
 CONSTRUCTS
 ${items(cfg).map((i) => `  ${i.name}`).join("\n")}
+
+THE SUIT
+  It appears with the ring and hangs on CJ's skeleton, over plain black clothes.
+  Your own clothes come back when it goes: indoors, when you hide it, or before a save.
+
+WEATHERSTONES
+${STONES.map((x) => `  ${x.name.padEnd(11)} ${x.power} Rests ${x.cooldown} s.`).join("\n")}
+
+HOMES
+  Highhold floats above San Andreas: a bed, a hearth and all ten stones on stands.
+  Veyra, Tolm and Skarrow each have a shelter near the landing site.
+  Rest in any bed to heal, refill the ring, pass eight hours and save.
+  Before saving anywhere else, dissolve your constructs first (${keyName(cfg.keys.clear)}).
 
 FORGE BY MODEL ID
   9-288      people
